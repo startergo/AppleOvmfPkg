@@ -1,0 +1,82 @@
+## @file
+#  Apple platform DXE driver for AppleOvmfPkg.
+#
+#  Installs the Apple firmware environment Mac OS X boot.efi expects:
+#  Apple Data Hub entries, Apple-flavoured SMBIOS (MacPro5,1) and
+#  Apple NVRAM defaults (boot-args etc.) when they are absent.
+#
+#  Copyright (c) 2024, AppleOvmfPkg contributors
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = ApplePlatformDxe
+  FILE_GUID                      = 8F6B5C4A-3D2E-4F1B-9A7C-6D5E4F3A2B1C
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = ApplePlatformDxeEntryPoint
+  #
+  # 10.6 boot.efi reads the processor bus speed from Apple SMBIOS type 132,
+  #  which OcSmbiosLib only emits when this is defined.
+  #
+  DEFINE OC_PROVIDE_APPLE_PROCESSOR_BUS_SPEED = 1
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenCorePkg/OpenCorePkg.dec
+  UefiCpuPkg/UefiCpuPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  OvmfPkg/OvmfPkg.dec
+  AppleOvmfPkg/AppleOvmfPkg.dec
+
+[Sources]
+  ApplePlatformDxe.c
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiLib
+  PrintLib
+  UefiBootServicesTableLib
+  UefiRuntimeServicesTableLib
+  DebugLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  BaseLib
+  PcdLib
+  OcMacInfoLib
+  OcCpuLib
+  OcDataHubLib
+  OcSmbiosLib
+  OcVariableLib
+  OcDevicePropertyLib
+  #
+  #  OcCpuLib measures the TSC against the ACPI PM timer through raw PCI
+  #  configuration accesses (PciRead8/16/32) but does not pull in PciLib itself.
+  #
+  PciLib
+  DevicePathLib
+  #
+  #  Identity overrides: -smbios values come through the SMBIOS protocol
+  #  (QEMU's own type 1/2 records), -fw_cfg opt/com.apple/* through fw_cfg.
+  #
+  QemuFwCfgLib
+
+[Protocols]
+  gEfiSmbiosProtocolGuid
+  gEfiDataHubProtocolGuid
+  ##
+  ##  Only used by [Depex]: wait for the variable runtime driver so gRT->SetVariable
+  ##  works when the boot-args default is written (gEfiVariableArchProtocolGuid).
+  ##
+  gEfiVariableArchProtocolGuid
+
+[Guids]
+  gAppleBootVariableGuid
+  gAppleVendorVariableGuid
+
+[Pcd]
+  gAppleOvmfPkgTokenSpaceGuid.PcdAppleIdentity
+
+[Depex]
+  gEfiVariableArchProtocolGuid AND gEfiSmbiosProtocolGuid

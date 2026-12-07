@@ -1,0 +1,67 @@
+## @file
+#  Fuzzy kernelcache redirection for AppleOvmfPkg.
+#
+#  10.6 boot.efi asks for the plain
+#  \System\Library\Caches\com.apple.kext.caches\Startup\kernelcache
+#  (the file on disk is kernelcache_x86_64.<checksum>, named after an
+#  adler32 of the SMBIOS product name and the EfiBoot device path, and
+#  carries the install medium's device path in its header).  boot.efi
+#  then falls back to mach_kernel + Extensions.mkext, and the kernel
+#  links the boot kexts with kxld at boot.  This driver gives the file opens of every
+#  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL the firmware serves the OpenCore
+#  Kernel.Scheme.FuzzyMatch behaviour: a READ open of a path containing
+#  "\kernelcache" that the volume reports as EFI_NOT_FOUND is answered
+#  with the newest "kernelcache_x86_64*" file in the same directory.
+#
+#  Copyright (c) 2026, AppleOvmfPkg contributors. All rights reserved.
+#
+#  This program and the accompanying materials are licensed and made
+#  available under the terms and conditions of the BSD License which
+#  accompanies this distribution.  The full text of the license may be
+#  found at http://opensource.org/licenses/bsd-license.php
+#
+#  THE PROGRAM IS DISTRIBUTED UNDER THE BSD LICENSE ON AN "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR REPRESENTATIONS OF ANY KIND, EITHER EXPRESS
+#  OR IMPLIED.
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = FuzzyKernelcacheDxe
+  FILE_GUID                      = 7A4C1E9B-3D62-4F18-9E57-C2B0A8D4F613
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+
+  ENTRY_POINT                    = FuzzyKernelcacheEntryPoint
+
+[Sources]
+  FuzzyKernelcacheDxe.c
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  DebugLib
+  BaseMemoryLib
+  BaseLib
+  MemoryAllocationLib
+  PcdLib
+  OcAppleKernelLib
+  OcFileLib
+  OcStringLib
+  OcVirtualFsLib
+
+[Packages]
+  MdePkg/MdePkg.dec
+  UefiCpuPkg/UefiCpuPkg.dec
+  OpenCorePkg/OpenCorePkg.dec
+  AppleOvmfPkg/AppleOvmfPkg.dec
+
+[Protocols]
+  gEfiSimpleFileSystemProtocolGuid
+
+[Pcd]
+  gAppleOvmfPkgTokenSpaceGuid.PcdAppleFuzzyKernelcache
+
+[Depex]
+  TRUE

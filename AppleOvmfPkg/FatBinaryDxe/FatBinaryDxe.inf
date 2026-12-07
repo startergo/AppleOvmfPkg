@@ -1,0 +1,48 @@
+## @file
+#  Apple "fat" (universal) EFI binary support: load the x86_64 slice of fat images.
+#
+#  Mac OS X boot.efi (10.6) is an Apple universal EFI binary: a fat header followed
+#  by i386 and x86_64 PE images. DxeCore's LoadImage has no support for it, so this
+#  driver wraps gBS->LoadImage to pick the x86_64 slice before the image is loaded.
+#
+#  Copyright (c) 2024, Apple OvmfPkg project
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = FatBinaryDxe
+  FILE_GUID                      = 6C5A1F2E-3B7D-4E8A-9F01-2D4C6B8E0A11
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = FatBinaryDxeEntryPoint
+
+#
+# The following information is for reference only and not the functional part of
+# the driver.
+#
+[Sources]
+  FatBinaryDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+
+[LibraryClasses]
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  DebugLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  DevicePathLib
+  BaseLib
+
+[Guids]
+  gEfiFileInfoGuid
+
+[Protocols]
+  gEfiSimpleFileSystemProtocolGuid
+  gEfiLoadedImageProtocolGuid
+
+[Depex]
+  TRUE

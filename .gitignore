@@ -1,0 +1,16 @@
+external/
+Build/
+Conf/
+out/
+vm/
+logs/
+wt/
+agents/
+*.img
+*.qcow2
+__pycache__/
+run/
+.DS_Store
+.claude/
+LEDGER.md
+RESULTS.md

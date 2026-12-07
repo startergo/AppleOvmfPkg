@@ -1,0 +1,343 @@
+From: startergo
+Subject: [PATCH] target/i386: tcg: MONITOR/MWAIT that halts and wakes on a store to the monitored line
+
+target/i386/tcg/system/misc_helper.c, target/i386/tcg/system/seg_helper.c, target/i386/tcg/helper-tcg.h,
+target/i386/cpu.c, target/i386/cpu.h, target/i386/machine.c
+
+TCG's MONITOR ignored its address and MWAIT raised #GP for any ECX hint and, with more than one vCPU, only
+yielded (helper_pause), so an idle guest spun a host core per vCPU. Mac OS X 10.6.8's AppleIntelCPUPowerManagement
+idles with MONITOR + MWAIT ECX=1 ("interrupt as break event", which TCG advertises in CPUID.5:ECX) and wakes an
+idle CPU by a store to the line that CPU monitors, so this replaces the earlier pair 0051 (accept ECX bit 0, halt
+every vCPU) and 0053 (wake on a store, global polling state).
+
+- MONITOR records the guest-physical line of the linear address and its 64 bytes (per-vCPU state in
+  CPUX86State: monitor_pa, monitor_valid, monitor_line).
+- MWAIT accepts ECX bit 0 (#GP for other hints, which are not implemented). It returns at once when no line is
+  armed or the line changed since MONITOR, as the SDM describes; otherwise it halts like HLT on every vCPU.
+- Break events: an interrupt (with ECX bit 0 also one masked by IF = 0: x86_cpu_has_work() reports it, the
+  interrupt stays pending until IF = 1), or a store to the line. TCG has no hook for a store by another vCPU or
+  a device to an arbitrary physical line, so a per-vCPU QEMU_CLOCK_VIRTUAL timer compares the line every 100 us
+  while the vCPU is halted in MWAIT and kicks it when it changed. Any wake-up disarms the monitor, as on hardware.
+- CPU reset stops the timer and clears the state; unrealize frees the timer. A subsection "cpu/monitor"
+  migrates the armed line; on load a vCPU wakes once (spurious wake-ups are architectural) and re-arms.
+
+Measured on 10.6.8 (q35, TCG, -cpu Penryn,+monitor,tsc-frequency=1200000000, -smp 2,sockets=1,cores=2): see
+the AppleOvmfPkg RESULTS for the A/B runs and the boot verification of this patch.
+---
+ target/i386/cpu.c                    |  19 +++++
+ target/i386/cpu.h                    |  16 +++++
+ target/i386/machine.c                |  35 +++++++++
+ target/i386/tcg/helper-tcg.h         |   1 +
+ target/i386/tcg/system/misc_helper.c | 102 +++++++++++++++++++++++++--
+ target/i386/tcg/system/seg_helper.c  |   3 +-
+ 6 files changed, 169 insertions(+), 7 deletions(-)
+
+diff --git a/target/i386/cpu.c b/target/i386/cpu.c
+index de9a0973d..e40211a0d 100644
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -7493,6 +7493,9 @@ static void x86_cpu_reset_hold(Object *obj, ResetType type)
+         xcc->parent_phases.hold(obj, type);
+     }
+ 
++    if (env->mwait_timer) {
++        timer_del(env->mwait_timer);
++    }
+     memset(env, 0, offsetof(CPUX86State, end_reset_fields));
+ 
+     if (tcg_enabled()) {
+@@ -8420,6 +8423,11 @@ static void x86_cpu_unrealizefn(DeviceState *dev)
+         cpu->apic_state = NULL;
+     }
+ 
++    if (cpu->env.mwait_timer) {
++        timer_free(cpu->env.mwait_timer);
++        cpu->env.mwait_timer = NULL;
++    }
++
+     xcc->parent_unrealize(dev);
+ }
+ 
+@@ -8684,6 +8692,17 @@ int x86_cpu_pending_interrupt(CPUState *cs, int interrupt_request)
+ 
+ static bool x86_cpu_has_work(CPUState *cs)
+ {
++    CPUX86State *env = cpu_env(cs);
++
++    /* a vCPU halted in MWAIT: a store to its monitored line is a break event */
++    if (qatomic_load_acquire(&env->mwait_wake)) {
++        return true;
++    }
++    /* MWAIT with ECX bit 0: an interrupt masked by IF = 0 is a break event */
++    if ((env->hflags2 & HF2_MWAIT_IBE_MASK) &&
++        (cs->interrupt_request & CPU_INTERRUPT_HARD)) {
++        return true;
++    }
+     return x86_cpu_pending_interrupt(cs, cs->interrupt_request) != 0;
+ }
+ #endif /* !CONFIG_USER_ONLY */
+diff --git a/target/i386/cpu.h b/target/i386/cpu.h
+index d5484f04d..87aa72893 100644
+--- a/target/i386/cpu.h
++++ b/target/i386/cpu.h
+@@ -212,6 +212,7 @@ typedef enum X86Seg {
+ #define HF2_NPT_SHIFT            6 /* Nested Paging enabled */
+ #define HF2_IGNNE_SHIFT          7 /* Ignore CR0.NE=0 */
+ #define HF2_VGIF_SHIFT           8 /* Can take VIRQ*/
++#define HF2_MWAIT_IBE_SHIFT      9 /* MWAIT with interrupt-as-break-event hint (ECX bit 0) */
+ 
+ #define HF2_GIF_MASK            (1 << HF2_GIF_SHIFT)
+ #define HF2_HIF_MASK            (1 << HF2_HIF_SHIFT)
+@@ -222,6 +223,7 @@ typedef enum X86Seg {
+ #define HF2_NPT_MASK            (1 << HF2_NPT_SHIFT)
+ #define HF2_IGNNE_MASK          (1 << HF2_IGNNE_SHIFT)
+ #define HF2_VGIF_MASK           (1 << HF2_VGIF_SHIFT)
++#define HF2_MWAIT_IBE_MASK      (1 << HF2_MWAIT_IBE_SHIFT)
+ 
+ #define CR0_PE_SHIFT 0
+ #define CR0_MP_SHIFT 1
+@@ -2031,11 +2033,25 @@ typedef struct CPUArchState {
+     uint64_t msr_rapl_power_unit;
+     uint64_t msr_pkg_energy_status;
+ 
++    /*
++     * MONITOR/MWAIT (TCG): the monitored cache line (guest-physical) and its
++     * contents at MONITOR time; mwait_armed while halted in MWAIT, mwait_wake
++     * once a store to the line was seen.
++     */
++    uint64_t monitor_pa;
++    bool monitor_valid;
++    bool mwait_armed;
++    bool mwait_wake;
++    uint8_t monitor_line[64];
++
+     /* Fields up to this point are cleared by a CPU reset */
+     struct {} end_reset_fields;
+ 
+     /* Fields after this point are preserved across CPU reset. */
+ 
++    /* TCG MWAIT: checks the monitored line of a vCPU halted in MWAIT */
++    QEMUTimer *mwait_timer;
++
+     /* processor features (e.g. for CPUID insn) */
+     /* Minimum cpuid leaf 7 value */
+     uint32_t cpuid_level_func7;
+diff --git a/target/i386/machine.c b/target/i386/machine.c
+index 70f632a36..89175a213 100644
+--- a/target/i386/machine.c
++++ b/target/i386/machine.c
+@@ -433,6 +433,40 @@ static bool steal_time_msr_needed(void *opaque)
+     return cpu->env.steal_time_msr != 0;
+ }
+ 
++static bool monitor_needed(void *opaque)
++{
++    X86CPU *cpu = opaque;
++
++    return cpu->env.monitor_valid;
++}
++
++static int monitor_post_load(void *opaque, int version_id)
++{
++    X86CPU *cpu = opaque;
++
++    /*
++     * The MWAIT timer is not migrated: let a vCPU halted in MWAIT wake up
++     * (a spurious wake-up, which the architecture allows); the guest's idle
++     * loop executes MONITOR/MWAIT again.
++     */
++    cpu->env.mwait_wake = true;
++    return 0;
++}
++
++static const VMStateDescription vmstate_monitor = {
++    .name = "cpu/monitor",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .needed = monitor_needed,
++    .post_load = monitor_post_load,
++    .fields = (const VMStateField[]) {
++        VMSTATE_UINT64(env.monitor_pa, X86CPU),
++        VMSTATE_BOOL(env.monitor_valid, X86CPU),
++        VMSTATE_UINT8_ARRAY(env.monitor_line, X86CPU, 64),
++        VMSTATE_END_OF_LIST()
++    }
++};
++
+ static bool exception_info_needed(void *opaque)
+ {
+     X86CPU *cpu = opaque;
+@@ -1799,6 +1833,7 @@ const VMStateDescription vmstate_x86_cpu = {
+ #endif
+         &vmstate_arch_lbr,
+         &vmstate_triple_fault,
++        &vmstate_monitor,
+         NULL
+     }
+ };
+diff --git a/target/i386/tcg/helper-tcg.h b/target/i386/tcg/helper-tcg.h
+index 906d32970..507bc04ba 100644
+--- a/target/i386/tcg/helper-tcg.h
++++ b/target/i386/tcg/helper-tcg.h
+@@ -41,6 +41,7 @@ QEMU_BUILD_BUG_ON(TCG_PHYS_ADDR_BITS > TARGET_PHYS_ADDR_SPACE_BITS);
+ void x86_cpu_do_interrupt(CPUState *cpu);
+ #ifndef CONFIG_USER_ONLY
+ bool x86_cpu_exec_halt(CPUState *cpu);
++void x86_mwait_end(CPUX86State *env);
+ bool x86_need_replay_interrupt(int interrupt_request);
+ bool x86_cpu_exec_interrupt(CPUState *cpu, int int_req);
+ #endif
+diff --git a/target/i386/tcg/system/misc_helper.c b/target/i386/tcg/system/misc_helper.c
+index be2fd2fdf..c293b7cd0 100644
+--- a/target/i386/tcg/system/misc_helper.c
++++ b/target/i386/tcg/system/misc_helper.c
+@@ -26,6 +26,8 @@
+ #include "exec/cputlb.h"
+ #include "tcg/helper-tcg.h"
+ #include "hw/i386/apic.h"
++#include "qemu/timer.h"
++#include "qemu/atomic.h"
+ 
+ void helper_outb(CPUX86State *env, uint32_t port, uint32_t data)
+ {
+@@ -536,29 +538,117 @@ G_NORETURN void helper_hlt(CPUX86State *env)
+     cpu_loop_exit(cs);
+ }
+ 
++/*
++ * MONITOR/MWAIT.
++ *
++ * MONITOR arms the cache line that holds the linear address in RAX: its
++ * guest-physical address and contents are recorded.  MWAIT returns at once
++ * when no line is armed or the line already changed; otherwise the vCPU halts
++ * like HLT and wakes on an interrupt (with ECX bit 0, also on an interrupt
++ * masked by IF = 0) or on a store to the line.  TCG has no hook for stores by
++ * other vCPUs or devices to an arbitrary physical line, so a per-vCPU timer
++ * compares the line every MWAIT_CHECK_NS of virtual time while the vCPU is
++ * halted.  A wake-up ends the monitoring, as on hardware.
++ */
++#define MONITOR_LINE_SIZE   64
++#define MWAIT_CHECK_NS      (100 * SCALE_US)
++
++static void monitor_read_line(CPUState *cs, uint64_t pa, uint8_t *buf)
++{
++    address_space_read(cs->as, pa & ~(uint64_t)(MONITOR_LINE_SIZE - 1),
++                       MEMTXATTRS_UNSPECIFIED, buf, MONITOR_LINE_SIZE);
++}
++
++static void mwait_check(void *opaque)
++{
++    X86CPU *cpu = opaque;
++    CPUState *cs = CPU(cpu);
++    CPUX86State *env = &cpu->env;
++    uint8_t buf[MONITOR_LINE_SIZE];
++
++    if (!qatomic_load_acquire(&env->mwait_armed)) {
++        return;
++    }
++    monitor_read_line(cs, env->monitor_pa, buf);
++    if (memcmp(buf, env->monitor_line, MONITOR_LINE_SIZE) != 0) {
++        qatomic_set(&env->mwait_armed, false);
++        qatomic_store_release(&env->mwait_wake, true);
++        qemu_cpu_kick(cs);
++    } else {
++        timer_mod(env->mwait_timer,
++                  qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MWAIT_CHECK_NS);
++    }
++}
++
++/* Called when a vCPU leaves the halt of HLT or MWAIT */
++void x86_mwait_end(CPUX86State *env)
++{
++    env->hflags2 &= ~HF2_MWAIT_IBE_MASK;
++    if (env->mwait_armed || env->mwait_wake) {
++        qatomic_set(&env->mwait_armed, false);
++        qatomic_set(&env->mwait_wake, false);
++        env->monitor_valid = false;
++        if (env->mwait_timer) {
++            timer_del(env->mwait_timer);
++        }
++    }
++}
++
+ void helper_monitor(CPUX86State *env, target_ulong ptr)
+ {
++    CPUState *cs = env_cpu(env);
++    hwaddr page;
++
+     if ((uint32_t)env->regs[R_ECX] != 0) {
+         raise_exception_ra(env, EXCP0D_GPF, GETPC());
+     }
+-    /* XXX: store address? */
+     cpu_svm_check_intercept_param(env, SVM_EXIT_MONITOR, 0, GETPC());
++
++    page = cpu_get_phys_page_debug(cs, ptr & TARGET_PAGE_MASK);
++    env->monitor_valid = page != -1;
++    if (env->monitor_valid) {
++        env->monitor_pa = page + (ptr & ~TARGET_PAGE_MASK);
++        monitor_read_line(cs, env->monitor_pa, env->monitor_line);
++    }
+ }
+ 
+ G_NORETURN void helper_mwait(CPUX86State *env, int next_eip_addend)
+ {
+     CPUState *cs = env_cpu(env);
++    uint8_t buf[MONITOR_LINE_SIZE];
+ 
+-    if ((uint32_t)env->regs[R_ECX] != 0) {
++    /*
++     * ECX bit 0 = treat interrupts as break events even when masked; TCG
++     * advertises it (CPUID.5:ECX[1]).  Other hints are not implemented.
++     */
++    if ((uint32_t)env->regs[R_ECX] & ~1u) {
+         raise_exception_ra(env, EXCP0D_GPF, GETPC());
+     }
+     cpu_svm_check_intercept_param(env, SVM_EXIT_MWAIT, 0, GETPC());
+     env->eip += next_eip_addend;
+ 
+-    /* XXX: not complete but not completely erroneous */
+-    if (cs->cpu_index != 0 || CPU_NEXT(cs) != NULL) {
++    if (!env->monitor_valid) {
++        /* no armed line: MWAIT does not wait */
+         helper_pause(env);
+-    } else {
+-        helper_hlt(env);
+     }
++    monitor_read_line(cs, env->monitor_pa, buf);
++    if (memcmp(buf, env->monitor_line, MONITOR_LINE_SIZE) != 0) {
++        /* stored to since MONITOR */
++        env->monitor_valid = false;
++        helper_pause(env);
++    }
++
++    if (!env->mwait_timer) {
++        env->mwait_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, mwait_check,
++                                        env_archcpu(env));
++    }
++    qatomic_set(&env->mwait_wake, false);
++    qatomic_store_release(&env->mwait_armed, true);
++    timer_mod(env->mwait_timer,
++              qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MWAIT_CHECK_NS);
++
++    env->hflags2 = (env->hflags2 & ~HF2_MWAIT_IBE_MASK) |
++        (((uint32_t)env->regs[R_ECX] & 1) << HF2_MWAIT_IBE_SHIFT);
++    /* halt like HLT on every vCPU: the idle loop must not spin the host */
++    helper_hlt(env);
+ }
+diff --git a/target/i386/tcg/system/seg_helper.c b/target/i386/tcg/system/seg_helper.c
+index ea7e42d06..1515aa189 100644
+--- a/target/i386/tcg/system/seg_helper.c
++++ b/target/i386/tcg/system/seg_helper.c
+@@ -144,7 +144,8 @@ bool x86_cpu_exec_halt(CPUState *cpu)
+         return false;
+     }
+ 
+-    /* Complete HLT instruction.  */
++    /* Complete HLT or MWAIT instruction.  */
++    x86_mwait_end(env);
+     if (env->eflags & TF_MASK) {
+         env->dr[6] |= DR6_BS;
+         do_interrupt_all(x86_cpu, EXCP01_DB, 0, 0, env->eip, 0);
+-- 
+2.54.0
+

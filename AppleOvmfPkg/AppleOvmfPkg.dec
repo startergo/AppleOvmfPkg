@@ -1,0 +1,44 @@
+## @file
+#  Apple OvmfPkg - OVMF for QEMU x86_64 with the Apple firmware pieces built in
+#  (HFS+, Apple boot policy, DataHub, Apple SMBIOS, Apple NVRAM, ConsoleControl),
+#  so Mac OS X boots directly from the firmware.
+#
+#  Derived from OvmfPkg/OvmfPkg.dec (BSD-2-Clause-Patent, Intel / Rebecca Cran).
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = AppleOvmfPkg
+  PACKAGE_GUID                   = 8c3f2a6e-5b1d-4e7a-9c42-6f0d2ab7e311
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[Guids]
+  #
+  # Token space of the AppleOvmfPkg configuration PCDs.
+  #
+  gAppleOvmfPkgTokenSpaceGuid = {0x6b1f4c7d, 0x3a82, 0x4e05, {0x9b, 0x51, 0x2d, 0x7c, 0xe4, 0x08, 0xa6, 0x53}}
+
+[PcdsFixedAtBuild]
+  ##
+  ##  TRUE  = ApplePlatformDxe installs the Mac identity (Apple Data Hub entries,
+  ##          Apple SMBIOS for MacPro5,1, Apple NVRAM ROM/MLB) on top of QEMU's
+  ##          own SMBIOS.  FALSE = only the Apple NVRAM boot-args default is
+  ##          written; the guest sees QEMU's plain SMBIOS and no Data Hub.
+  ##  Set with: tools/build-ovmf.sh DEBUG -D APPLE_IDENTITY=FALSE
+  ##
+  gAppleOvmfPkgTokenSpaceGuid.PcdAppleIdentity|TRUE|BOOLEAN|0x00000001
+
+  ## Fuzzy kernelcache (OpenCore Kernel.Scheme.FuzzyMatch, in firmware).
+  ##  Wraps EFI_FILE_PROTOCOL.Open on the volumes the firmware serves: a READ open
+  ##  of a path containing \kernelcache that the volume does not have is redirected
+  ##  to the newest kernelcache_x86_64* file in the same directory, so 10.6 boot.efi
+  ##  loads the prelinked kernelcache instead of mach_kernel + Extensions.mkext.
+  ##  FALSE = no hook, boot.efi gets the volume's own answer (mkext boot).
+  ##  Set with: tools/build-ovmf.sh DEBUG -D FUZZY_KERNELCACHE=FALSE
+  ##
+  gAppleOvmfPkgTokenSpaceGuid.PcdAppleFuzzyKernelcache|FALSE|BOOLEAN|0x00000002

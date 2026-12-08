@@ -82,6 +82,7 @@
   gEfiConsoleControlProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEfiSimpleTextOutProtocolGuid
+  gEfiSimpleTextInputExProtocolGuid             # PROTOCOL CONSUMED (Cmd-R at startup)
   gEfiDecompressProtocolGuid
   gEfiPciRootBridgeIoProtocolGuid
   gVirtioDeviceProtocolGuid

@@ -198,6 +198,11 @@ AppleReserveLowMemoryPage (
   VOID
   );
 
+VOID
+AppleBootRecoveryIfRequested (
+  VOID
+  );
+
 EFI_STATUS
 AppleBootMac (
   VOID

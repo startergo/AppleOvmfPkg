@@ -7,6 +7,8 @@
   Apple blessed-info GUIDs as a full device path. This file:
     1. registers the blessed boot.efi as the "Mac OS X" Boot#### option (front of BootOrder)
     2. boots it when BDS runs out of options (PlatformBootManagerUnableToBoot)
+    3. boots the Recovery HD instead when Cmd-R is held at startup, as on a real Mac
+       (or when QEMU passes -fw_cfg name=opt/com.apple/boot-recovery,string=yes)
 
   Copyright (c) 2024, Apple OvmfPkg project
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -14,10 +16,15 @@
 
 #include "BdsPlatform.h"
 #include <Guid/AppleBless.h>
+#include <Library/QemuFwCfgSimpleParserLib.h>
 
 #define APPLE_BOOT_OPTION_DESC  L"Mac OS X"
 #define APPLE_CORESERVICES_BOOT L"\\System\\Library\\CoreServices\\boot.efi"
 #define APPLE_BLESSED_BOOT_EFI  L"\\boot.efi"
+#define APPLE_RECOVERY_BOOT     L"\\com.apple.recovery.boot\\boot.efi"
+#define APPLE_RECOVERY_DESC     L"Recovery HD"
+#define APPLE_RECOVERY_FWCFG    "opt/com.apple/boot-recovery"
+#define APPLE_RECOVERY_WAIT_MS  300
 
 /**
   Return the device path of the blessed system file / folder on an HFS+ volume.
@@ -138,6 +145,15 @@ AppleFindBootEfi (
   }
 
   //
+  // A Recovery HD (only \com.apple.recovery.boot, which its volume header blesses) is not
+  // the system to boot; it is started only on request (AppleBootRecoveryIfRequested).
+  //
+  if (AppleFileExists (Root, APPLE_RECOVERY_BOOT) && !AppleFileExists (Root, APPLE_CORESERVICES_BOOT)) {
+    Root->Close (Root);
+    return EFI_NOT_FOUND;
+  }
+
+  //
   // 1. Blessed system file: the returned device path points at the file itself.
   //
   Blessed = NULL;
@@ -185,6 +201,11 @@ AppleFindBootEfi (
   return (*BootEfiPath != NULL) ? EFI_SUCCESS : EFI_NOT_FOUND;
 }
 
+//
+// Device path of the volume the "Mac OS X" option was found on (AppleRegisterMacBootOption).
+//
+STATIC EFI_DEVICE_PATH_PROTOCOL  *mAppleSystemVolume = NULL;
+
 /**
   Register the blessed Mac OS X system as a boot option, first in BootOrder.
 
@@ -227,6 +248,9 @@ AppleRegisterMacBootOption (
     }
 
     AppleFindBootEfi (Handles[Index], Fs, &BootEfiPath);
+    if ((BootEfiPath != NULL) && (mAppleSystemVolume == NULL)) {
+      mAppleSystemVolume = DuplicateDevicePath (DevicePathFromHandle (Handles[Index]));
+    }
   }
 
   FreePool (Handles);
@@ -264,6 +288,188 @@ AppleRegisterMacBootOption (
   EfiBootManagerFreeLoadOption (&Option);
 
   return Status;
+}
+
+/**
+  TRUE when the two device paths name the same disk: equal up to their first
+  media (HD / CD-ROM) node.
+**/
+STATIC
+BOOLEAN
+AppleSameDisk (
+  IN EFI_DEVICE_PATH_PROTOCOL  *A,
+  IN EFI_DEVICE_PATH_PROTOCOL  *B
+  )
+{
+  while (!IsDevicePathEnd (A) && !IsDevicePathEnd (B)) {
+    if (DevicePathType (A) == MEDIA_DEVICE_PATH) {
+      return DevicePathType (B) == MEDIA_DEVICE_PATH;
+    }
+
+    if ((DevicePathNodeLength (A) != DevicePathNodeLength (B)) ||
+        (CompareMem (A, B, DevicePathNodeLength (A)) != 0))
+    {
+      return FALSE;
+    }
+
+    A = NextDevicePathNode (A);
+    B = NextDevicePathNode (B);
+  }
+
+  return FALSE;
+}
+
+/**
+  TRUE when Cmd-R (left or right Command key + R) is held at startup: read the
+  keystrokes the console has queued, and those arriving within a short window
+  (the USB keyboard reports a held key once it is connected, then repeats it).
+**/
+STATIC
+BOOLEAN
+AppleCmdRHeld (
+  VOID
+  )
+{
+  EFI_STATUS                         Status;
+  EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL  *InEx;
+  EFI_KEY_DATA                       Key;
+  UINTN                              Waited;
+  UINT32                             Shift;
+
+  if (gST->ConsoleInHandle == NULL) {
+    return FALSE;
+  }
+
+  Status = gBS->HandleProtocol (gST->ConsoleInHandle, &gEfiSimpleTextInputExProtocolGuid, (VOID **)&InEx);
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  for (Waited = 0; Waited <= APPLE_RECOVERY_WAIT_MS; Waited += 10) {
+    while (!EFI_ERROR (InEx->ReadKeyStrokeEx (InEx, &Key))) {
+      Shift = Key.KeyState.KeyShiftState;
+      if (((Shift & EFI_SHIFT_STATE_VALID) != 0) &&
+          ((Shift & (EFI_LEFT_LOGO_PRESSED | EFI_RIGHT_LOGO_PRESSED)) != 0) &&
+          ((Key.Key.UnicodeChar == L'r') || (Key.Key.UnicodeChar == L'R')))
+      {
+        return TRUE;
+      }
+    }
+
+    gBS->Stall (10 * 1000);
+  }
+
+  return FALSE;
+}
+
+/**
+  Boot the Recovery HD (\com.apple.recovery.boot\boot.efi) when Cmd-R is held at
+  startup, or when QEMU passes opt/com.apple/boot-recovery = yes. The Recovery HD
+  on the disk of the "Mac OS X" option is preferred. The boot is one-time: BootOrder
+  is not changed. Returns only when nothing was requested, no Recovery HD exists or
+  its boot.efi returned; BDS then continues as usual.
+**/
+VOID
+AppleBootRecoveryIfRequested (
+  VOID
+  )
+{
+  EFI_STATUS                       Status;
+  BOOLEAN                          FwCfg;
+  BOOLEAN                          Requested;
+  EFI_HANDLE                       *Handles;
+  UINTN                            HandleCount;
+  UINTN                            Index;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL  *Fs;
+  EFI_FILE_PROTOCOL                *Root;
+  EFI_DEVICE_PATH_PROTOCOL         *Volume;
+  EFI_HANDLE                       Chosen;
+  BOOLEAN                          ChosenSameDisk;
+  BOOLEAN                          SameDisk;
+  EFI_DEVICE_PATH_PROTOCOL         *BootEfiPath;
+  EFI_BOOT_MANAGER_LOAD_OPTION     Option;
+  CHAR16                           *PathText;
+
+  Requested = FALSE;
+  if (!RETURN_ERROR (QemuFwCfgParseBool (APPLE_RECOVERY_FWCFG, &FwCfg)) && FwCfg) {
+    DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery requested by fw_cfg %a\n", APPLE_RECOVERY_FWCFG));
+    Requested = TRUE;
+  } else if (AppleCmdRHeld ()) {
+    DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery requested: Cmd-R held\n"));
+    Requested = TRUE;
+  }
+
+  if (!Requested) {
+    return;
+  }
+
+  Handles     = NULL;
+  HandleCount = 0;
+  Status      = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &HandleCount, &Handles);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  Chosen         = NULL;
+  ChosenSameDisk = FALSE;
+  for (Index = 0; Index < HandleCount; Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs);
+    if (EFI_ERROR (Status) || EFI_ERROR (Fs->OpenVolume (Fs, &Root))) {
+      continue;
+    }
+
+    if (AppleFileExists (Root, APPLE_RECOVERY_BOOT)) {
+      Volume   = DevicePathFromHandle (Handles[Index]);
+      SameDisk = (mAppleSystemVolume != NULL) && (Volume != NULL) && AppleSameDisk (Volume, mAppleSystemVolume);
+      if ((Chosen == NULL) || (SameDisk && !ChosenSameDisk)) {
+        Chosen         = Handles[Index];
+        ChosenSameDisk = SameDisk;
+      }
+    }
+
+    Root->Close (Root);
+  }
+
+  if (Chosen == NULL) {
+    FreePool (Handles);
+    DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery requested, but no Recovery HD found\n"));
+    return;
+  }
+
+  BootEfiPath = FileDevicePath (Chosen, APPLE_RECOVERY_BOOT);
+  FreePool (Handles);
+  if (BootEfiPath == NULL) {
+    return;
+  }
+
+  PathText = ConvertDevicePathToText (BootEfiPath, TRUE, TRUE);
+  DEBUG ((DEBUG_INFO, "[AppleBoot] Booting Recovery HD: %s\n", (PathText != NULL) ? PathText : L"<no text>"));
+  if (PathText != NULL) {
+    FreePool (PathText);
+  }
+
+  Status = EfiBootManagerInitializeLoadOption (
+             &Option,
+             LoadOptionNumberUnassigned,
+             LoadOptionTypeBoot,
+             LOAD_OPTION_ACTIVE,
+             APPLE_RECOVERY_DESC,
+             BootEfiPath,
+             NULL,
+             0
+             );
+  FreePool (BootEfiPath);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  //
+  // boot.efi needs ConsoleControl + GOP on the console handle (idempotent).
+  //
+  AppleConsoleSetup ();
+  EfiBootManagerBoot (&Option);
+  DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery HD boot returned: %r\n", Option.Status));
+  EfiBootManagerFreeLoadOption (&Option);
 }
 
 /**

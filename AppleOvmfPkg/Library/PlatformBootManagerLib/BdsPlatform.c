@@ -1699,6 +1699,11 @@ PlatformBootManagerAfterConsole (
   //
   AppleReserveLowMemoryPage ();
 
+  //
+  // Cmd-R held at startup (or fw_cfg opt/com.apple/boot-recovery): boot the Recovery HD once.
+  //
+  AppleBootRecoveryIfRequested ();
+
   BOOLEAN        ShellEnabled;
   RETURN_STATUS  RetStatus;
 

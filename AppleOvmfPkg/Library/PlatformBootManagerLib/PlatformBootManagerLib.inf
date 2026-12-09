@@ -95,6 +95,7 @@
   gEfiEndOfDxeEventGroupGuid
   gAppleBlessedSystemFileInfoGuid
   gAppleBlessedSystemFolderInfoGuid
+  gAppleBootVariableGuid                        # recovery-boot-mode (AppleBoot.c)
   gEfiGlobalVariableGuid
   gRootBridgesConnectedEventGroupGuid
   gUefiShellFileGuid

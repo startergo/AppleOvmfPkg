@@ -7,8 +7,9 @@
   Apple blessed-info GUIDs as a full device path. This file:
     1. registers the blessed boot.efi as the "Mac OS X" Boot#### option (front of BootOrder)
     2. boots it when BDS runs out of options (PlatformBootManagerUnableToBoot)
-    3. boots the Recovery HD instead when Cmd-R is held at startup, as on a real Mac
-       (or when QEMU passes -fw_cfg name=opt/com.apple/boot-recovery,string=yes)
+    3. boots the Recovery HD instead when Cmd-R is held at startup, as on a real Mac,
+       when macOS set the NVRAM variable recovery-boot-mode (nvram recovery-boot-mode=unused),
+       or when QEMU passes -fw_cfg name=opt/com.apple/boot-recovery,string=yes
 
   Copyright (c) 2024, Apple OvmfPkg project
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -16,6 +17,7 @@
 
 #include "BdsPlatform.h"
 #include <Guid/AppleBless.h>
+#include <Guid/AppleVariable.h>
 #include <Library/QemuFwCfgSimpleParserLib.h>
 
 #define APPLE_BOOT_OPTION_DESC  L"Mac OS X"
@@ -25,6 +27,7 @@
 #define APPLE_RECOVERY_DESC     L"Recovery HD"
 #define APPLE_RECOVERY_FWCFG    "opt/com.apple/boot-recovery"
 #define APPLE_RECOVERY_WAIT_MS  300
+#define APPLE_RECOVERY_NVRAM    L"recovery-boot-mode"
 
 /**
   Return the device path of the blessed system file / folder on an HFS+ volume.
@@ -364,8 +367,40 @@ AppleCmdRHeld (
 }
 
 /**
+  TRUE when macOS asked for a Recovery boot through the NVRAM variable
+  recovery-boot-mode (Apple boot GUID). The variable is deleted here, so the
+  request is one-time, and so the system's boot.efi never sees it: 10.9's
+  boot.efi takes a #GP in its own recovery-boot-mode handling on this firmware.
+**/
+STATIC
+BOOLEAN
+AppleRecoveryNvramRequested (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  UINT32      Attributes;
+  UINTN       Size;
+  CHAR8       Value[32];
+
+  Size   = sizeof (Value) - 1;
+  Status = gRT->GetVariable (APPLE_RECOVERY_NVRAM, &gAppleBootVariableGuid, &Attributes, &Size, Value);
+  if (Status == EFI_BUFFER_TOO_SMALL) {
+    Size = 0;
+  } else if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  Value[MIN (Size, sizeof (Value) - 1)] = '\0';
+  Status = gRT->SetVariable (APPLE_RECOVERY_NVRAM, &gAppleBootVariableGuid, 0, 0, NULL);
+  DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery requested by NVRAM recovery-boot-mode=%a (deleted: %r)\n", Value, Status));
+  return TRUE;
+}
+
+/**
   Boot the Recovery HD (\com.apple.recovery.boot\boot.efi) when Cmd-R is held at
-  startup, or when QEMU passes opt/com.apple/boot-recovery = yes. The Recovery HD
+  startup, when NVRAM recovery-boot-mode is set, or when QEMU passes
+  opt/com.apple/boot-recovery = yes. The Recovery HD
   on the disk of the "Mac OS X" option is preferred. The boot is one-time: BootOrder
   is not changed. Returns only when nothing was requested, no Recovery HD exists or
   its boot.efi returned; BDS then continues as usual.
@@ -391,8 +426,13 @@ AppleBootRecoveryIfRequested (
   EFI_BOOT_MANAGER_LOAD_OPTION     Option;
   CHAR16                           *PathText;
 
-  Requested = FALSE;
-  if (!RETURN_ERROR (QemuFwCfgParseBool (APPLE_RECOVERY_FWCFG, &FwCfg)) && FwCfg) {
+  //
+  // The NVRAM request is consumed (deleted) whether or not another trigger also fired.
+  //
+  Requested = AppleRecoveryNvramRequested ();
+  if (Requested) {
+    // already logged
+  } else if (!RETURN_ERROR (QemuFwCfgParseBool (APPLE_RECOVERY_FWCFG, &FwCfg)) && FwCfg) {
     DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery requested by fw_cfg %a\n", APPLE_RECOVERY_FWCFG));
     Requested = TRUE;
   } else if (AppleCmdRHeld ()) {

@@ -18,7 +18,6 @@
 #include "BdsPlatform.h"
 #include <Guid/AppleBless.h>
 #include <Guid/AppleVariable.h>
-#include <Protocol/DevicePathPropertyDatabase.h>
 #include <Library/QemuFwCfgSimpleParserLib.h>
 
 #define APPLE_BOOT_OPTION_DESC  L"Mac OS X"
@@ -512,78 +511,6 @@ AppleBootRecoveryIfRequested (
   EfiBootManagerBoot (&Option);
   DEBUG ((DEBUG_INFO, "[AppleBoot] Recovery HD boot returned: %r\n", Option.Status));
   EfiBootManagerFreeLoadOption (&Option);
-}
-
-/**
-  Mark every PCI USB host controller (UHCI, OHCI, EHCI, xHCI) as built-in Mac USB,
-  as Apple's firmware does: the device property AAPL,clock-id, handed to macOS by
-  boot.efi through the DevicePathPropertyDatabase. With it, macOS keeps the
-  controller across sleep (it pauses the bus) instead of unplugging it, which a
-  non-built-in controller does not survive on wake.
-**/
-VOID
-AppleUsbProperties (
-  VOID
-  )
-{
-  EFI_STATUS                                   Status;
-  EFI_DEVICE_PATH_PROPERTY_DATABASE_PROTOCOL  *Dppdb;
-  EFI_HANDLE                                   *Handles;
-  UINTN                                        HandleCount;
-  UINTN                                        Index;
-  EFI_PCI_IO_PROTOCOL                          *PciIo;
-  UINT8                                        ClassCode[3];
-  EFI_DEVICE_PATH_PROTOCOL                     *DevicePath;
-  UINT8                                        ClockId;
-  CHAR16                                       *PathText;
-
-  Status = gBS->LocateProtocol (&gEfiDevicePathPropertyDatabaseProtocolGuid, NULL, (VOID **)&Dppdb);
-  if (EFI_ERROR (Status)) {
-    return;
-  }
-
-  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiPciIoProtocolGuid, NULL, &HandleCount, &Handles);
-  if (EFI_ERROR (Status)) {
-    return;
-  }
-
-  ClockId = 1;
-  for (Index = 0; Index < HandleCount; Index++) {
-    Status = gBS->HandleProtocol (Handles[Index], &gEfiPciIoProtocolGuid, (VOID **)&PciIo);
-    if (EFI_ERROR (Status)) {
-      continue;
-    }
-
-    //
-    // Class code bytes at 0x09..0x0B: programming interface, subclass, base class.
-    // Serial bus (0x0C) / USB (0x03).
-    //
-    Status = PciIo->Pci.Read (PciIo, EfiPciIoWidthUint8, PCI_CLASSCODE_OFFSET, sizeof (ClassCode), ClassCode);
-    if (EFI_ERROR (Status) || (ClassCode[2] != PCI_CLASS_SERIAL) || (ClassCode[1] != PCI_CLASS_SERIAL_USB)) {
-      continue;
-    }
-
-    DevicePath = DevicePathFromHandle (Handles[Index]);
-    if (DevicePath == NULL) {
-      continue;
-    }
-
-    Status   = Dppdb->SetProperty (Dppdb, DevicePath, L"AAPL,clock-id", &ClockId, sizeof (ClockId));
-    PathText = ConvertDevicePathToText (DevicePath, TRUE, TRUE);
-    DEBUG ((
-      DEBUG_INFO,
-      "[AppleBoot] USB controller %s (prog-if %02x): AAPL,clock-id <%02x>: %r\n",
-      (PathText != NULL) ? PathText : L"<no text>",
-      ClassCode[0],
-      ClockId,
-      Status
-      ));
-    if (PathText != NULL) {
-      FreePool (PathText);
-    }
-  }
-
-  FreePool (Handles);
 }
 
 /**

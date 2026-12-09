@@ -199,11 +199,6 @@ AppleReserveLowMemoryPage (
   );
 
 VOID
-AppleUsbProperties (
-  VOID
-  );
-
-VOID
 AppleBootRecoveryIfRequested (
   VOID
   );

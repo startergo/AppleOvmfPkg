@@ -42,7 +42,7 @@ OpenCorePkg libraries linked into `ApplePlatformDxe`, unmodified: `OcStringLib`,
 | NVRAM | default `boot-args` (see [design.md](../docs/design.md)); identity variables rewritten every boot | `OcVariableLib` |
 | Data Hub | platform and model records, `FSBFrequency`, `InitialTSC`, `ARTFrequency` | `OcDataHubLib`, `OcCpuLib` |
 | SMBIOS | QEMU's DMI tables patched in place; Apple types 128 and 131, plus 133/134 when the model has them | `OcSmbiosLib`, `OcMacInfoLib` |
-| DevicePathPropertyDatabase | device properties `boot.efi` passes to the kernel; the BDS adds `AAPL,clock-id` to every USB host controller (`AppleUsbProperties`), as a Mac marks built-in USB | `OcDevicePropertyLib` |
+| DevicePathPropertyDatabase | device properties `boot.efi` passes to the kernel | `OcDevicePropertyLib` |
 | AppleGraphicsPolicy | needed by Mac Edition graphics ROMs; member 5 stores a property as `@<unit>,<name>` in the database above, the other members return `EFI_UNSUPPORTED` | - |
 
 The Data Hub `FSBFrequency` record is boot-critical: the 10.6 kernel panics in `tsc_init` without it. A build with

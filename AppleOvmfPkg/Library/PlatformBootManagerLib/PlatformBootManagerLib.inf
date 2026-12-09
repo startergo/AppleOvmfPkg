@@ -82,7 +82,6 @@
   gEfiConsoleControlProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEfiSimpleTextOutProtocolGuid
-  gEfiDevicePathPropertyDatabaseProtocolGuid    # PROTOCOL CONSUMED (USB AAPL,clock-id)
   gEfiSimpleTextInputExProtocolGuid             # PROTOCOL CONSUMED (Cmd-R at startup)
   gEfiDecompressProtocolGuid
   gEfiPciRootBridgeIoProtocolGuid

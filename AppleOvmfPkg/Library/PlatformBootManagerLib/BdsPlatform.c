@@ -1700,11 +1700,6 @@ PlatformBootManagerAfterConsole (
   AppleReserveLowMemoryPage ();
 
   //
-  // Built-in Mac USB: AAPL,clock-id on the USB host controllers, so macOS keeps them across sleep.
-  //
-  AppleUsbProperties ();
-
-  //
   // Cmd-R held at startup (or fw_cfg opt/com.apple/boot-recovery): boot the Recovery HD once.
   //
   AppleBootRecoveryIfRequested ();

@@ -8,7 +8,6 @@
 | Console | ConsoleControl + GOP for `boot.efi`; a GOP on top of a UGA-only graphics ROM; a UGA framebuffer outside the card's BARs or above 4 GiB is refused | `PlatformBootManagerLib/AppleConsole.c`, `AppleUgaGop.c` |
 | Graphics ROM services | AppleGraphicsPolicy and the DevicePathPropertyDatabase, so a Mac Edition ROM publishes its `ATY,*` properties for the kernel | `ApplePlatformDxe` with `OcDevicePropertyLib` |
 | Memory | MEMFD at 128 MB so the kernel loads at 8 MB; the last page of the first low region reserved when a one-page usable descriptor follows it | FDF layout; `AppleBoot.c` |
-| Built-in USB | `AAPL,clock-id` on every PCI USB host controller, as on a Mac, so macOS keeps the controllers across sleep instead of unplugging them | `PlatformBootManagerLib/AppleBoot.c` (`AppleUsbProperties`), DevicePathPropertyDatabase |
 | PCI | No 64-bit MMIO window: every BAR below 4 GiB, as on a Mac Pro 5,1 | DSC (`PcdPciMmio64Size` 0) |
 | NVRAM | default `boot-args`; identity variables | `ApplePlatformDxe` |
 | SMC / DSMOS | not the firmware's job: QEMU `-device isa-applesmc,osk=...` | QEMU |

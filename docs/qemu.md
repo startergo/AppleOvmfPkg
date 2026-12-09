@@ -38,8 +38,9 @@ Mac Pro 5,1. `-fw_cfg name=opt/ovmf/X-PciMmio64Mb,string=<MB>` opens one (OVMF's
 
 ## Recovery HD
 
-Hold Cmd-R while the firmware starts, or pass `-fw_cfg name=opt/com.apple/boot-recovery,string=yes`, to boot the
-Recovery HD (10.7 and later) once. Holding the keys from power-on needs `qemu-patches/0055` and a USB keyboard
+Hold Cmd-R while the firmware starts, run `sudo nvram recovery-boot-mode=unused` in macOS before restarting, or pass
+`-fw_cfg name=opt/com.apple/boot-recovery,string=yes`, to boot the Recovery HD (10.7 and later) once. The firmware
+deletes `recovery-boot-mode` before it boots, so the next start is a normal one. Holding the keys from power-on needs `qemu-patches/0055` and a USB keyboard
 (`-device usb-kbd`): stock QEMU's USB keyboard forgets held keys when the firmware resets it. Without the patch,
 press Cmd-R after the firmware's keyboard driver has started. The fw_cfg switch works with any QEMU.
 

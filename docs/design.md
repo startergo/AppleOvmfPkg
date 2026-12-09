@@ -2,7 +2,7 @@
 
 | Stage | What the firmware provides | Source |
 |---|---|---|
-| Find the OS | Partition maps: GPT, MBR, El Torito and the Apple Partition Map; HFS+ driver; Apple boot policy: blessed file/folder from the HFS+ volume header, fallback `\System\Library\CoreServices\boot.efi`; Recovery HD on Cmd-R or `opt/com.apple/boot-recovery` | `OpenCorePkg/Platform/OpenPartitionDxe`, `OpenCorePkg/Staging/OpenHfsPlus`; `PlatformBootManagerLib/AppleBoot.c` |
+| Find the OS | Partition maps: GPT, MBR, El Torito and the Apple Partition Map; HFS+ driver; Apple boot policy: blessed file/folder from the HFS+ volume header, fallback `\System\Library\CoreServices\boot.efi`; Recovery HD on Cmd-R, NVRAM `recovery-boot-mode` or `opt/com.apple/boot-recovery` | `OpenCorePkg/Platform/OpenPartitionDxe`, `OpenCorePkg/Staging/OpenHfsPlus`; `PlatformBootManagerLib/AppleBoot.c` |
 | Load `boot.efi` | Apple's fat (i386 + x86_64) EFI image, with its writable+executable sections | `FatBinaryDxe`; image-loader PCDs |
 | Mac identity | Apple SMBIOS + Data Hub + Apple NVRAM identity variables; default MacPro5,1, overridable from QEMU, see [identity.md](identity.md) | `ApplePlatformDxe` with `OcSmbiosLib`, `OcDataHubLib`, `OcMacInfoLib` |
 | Console | ConsoleControl + GOP for `boot.efi`; a GOP on top of a UGA-only graphics ROM; a UGA framebuffer outside the card's BARs or above 4 GiB is refused | `PlatformBootManagerLib/AppleConsole.c`, `AppleUgaGop.c` |

@@ -28,7 +28,8 @@ OpenCorePkg libraries linked into `ApplePlatformDxe`, unmodified: `OcStringLib`,
 3. `AppleRegisterMacBootOption` adds a `Boot####` for the Mac OS X system at the front of `BootOrder`;
    `AppleReserveLowMemoryPage` reserves the last page of the first low memory region when a one-page usable
    descriptor follows it (the 10.6 kernel would hand that page out twice).
-4. With Cmd-R held at startup, or `-fw_cfg name=opt/com.apple/boot-recovery,string=yes`, the Recovery HD's
+4. With Cmd-R held at startup, NVRAM `recovery-boot-mode` set (deleted first), or
+   `-fw_cfg name=opt/com.apple/boot-recovery,string=yes`, the Recovery HD's
    `\com.apple.recovery.boot\boot.efi` boots once instead (`AppleBootRecoveryIfRequested`); otherwise the
    blessed system boots: blessed file from the HFS+ volume header, else blessed folder + `\boot.efi`, else
    `\System\Library\CoreServices\boot.efi`. `FatBinaryDxe` loads its x86_64 slice.

@@ -1,0 +1,75 @@
+From: startergo <startergo@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 11:31:06 -0500
+Subject: [PATCH] hw/input/hid: keep held keys across a keyboard reset
+
+A real USB keyboard keeps reporting the keys that are held when the host
+resets or re-initialises it; QEMU's HID keyboard forgot them, so a key
+combination held from power-on (Command-R for a Mac's Recovery HD,
+Option for the boot picker) never reached the firmware, which resets
+the keyboard while it enumerates USB. On reset, fold the queued key
+events into the pressed keys, keep the pressed keys and modifiers, and
+send one report with them at the next poll; do the same when the host
+sets the protocol.
+---
+ hw/input/hid.c   | 20 ++++++++++++++++----
+ hw/usb/dev-hid.c |  5 +++++
+ 2 files changed, 21 insertions(+), 4 deletions(-)
+
+diff --git a/hw/input/hid.c b/hw/input/hid.c
+index de24cd0ef..46fe74495 100644
+--- a/hw/input/hid.c
++++ b/hw/input/hid.c
+@@ -487,10 +487,21 @@ void hid_reset(HIDState *hs)
+ {
+     switch (hs->kind) {
+     case HID_KEYBOARD:
++        /*
++         * Like a real keyboard, keep reporting the keys that are still held
++         * across a reset: fold the queued scancodes into the pressed keys,
++         * drop the 0xe0/0xe1 state (bits 8/9), keep the pressed keys and
++         * modifiers, and send one report with them at the next poll (see
++         * below; dev-hid does the same when the host sets the protocol).
++         * A key held since power-on,
++         * e.g. Command-R for a Mac's Recovery HD, is otherwise lost when the
++         * firmware resets the keyboard.
++         */
++        while (hs->n) {
++            hid_keyboard_process_keycode(hs);
++        }
+         memset(hs->kbd.keycodes, 0, sizeof(hs->kbd.keycodes));
+-        memset(hs->kbd.key, 0, sizeof(hs->kbd.key));
+-        hs->kbd.keys = 0;
+-        hs->kbd.modifiers = 0;
++        hs->kbd.modifiers &= 0xff;
+         break;
+     case HID_MOUSE:
+     case HID_TABLET:
+@@ -501,7 +512,8 @@ void hid_reset(HIDState *hs)
+     hs->n = 0;
+     hs->protocol = 1;
+     hs->idle = 0;
+-    hs->idle_pending = false;
++    hs->idle_pending = (hs->kind == HID_KEYBOARD) &&
++                       (hs->kbd.keys != 0 || hs->kbd.modifiers != 0);
+     hid_del_idle_timer(hs);
+ }
+ 
+diff --git a/hw/usb/dev-hid.c b/hw/usb/dev-hid.c
+index 921d70c98..d5a76a20c 100644
+--- a/hw/usb/dev-hid.c
++++ b/hw/usb/dev-hid.c
+@@ -633,6 +633,11 @@ static void usb_hid_handle_control(USBDevice *dev, USBPacket *p,
+             goto fail;
+         }
+         hs->protocol = value;
++        if (hs->kind == HID_KEYBOARD &&
++            (hs->kbd.keys != 0 || (hs->kbd.modifiers & 0xff) != 0)) {
++            /* the host (re)initialises the keyboard: report the held keys */
++            hs->idle_pending = true;
++        }
+         break;
+     case HID_GET_IDLE:
+         data[0] = hs->idle;
+-- 
+2.54.0
+

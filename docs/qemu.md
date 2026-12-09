@@ -5,7 +5,8 @@
 `tools/run-guest.sh` uses `../qemu-mwait/prefix/bin/qemu-system-x86_64` when it exists, else `qemu-system-x86_64` from
 `PATH` (override with `QEMU=`). The patched build is QEMU 10.0.12 from
 `../VMqemu3d` with its patches, among them 0020 (TCG TSC scaled to `tsc-frequency`) and 0016
-(`QEMU_VCPU_QOS`), plus this repo's `qemu-patches/` 0054 (MONITOR/MWAIT) and 0052 (x87). See
+(`QEMU_VCPU_QOS`), plus this repo's `qemu-patches/` 0054 (MONITOR/MWAIT), 0052 (x87) and 0055 (USB keyboard keeps held keys across a
+reset). See
 [qemu-mwait.md](qemu-mwait.md). The patches fix TCG's emulation; with hardware acceleration a stock QEMU is enough.
 
 `run-guest.sh` exports `QEMU_VCPU_QOS=1`: vCPU threads run at user-interactive QoS, so a busy host stalls them less.
@@ -38,9 +39,9 @@ Mac Pro 5,1. `-fw_cfg name=opt/ovmf/X-PciMmio64Mb,string=<MB>` opens one (OVMF's
 ## Recovery HD
 
 Hold Cmd-R while the firmware starts, or pass `-fw_cfg name=opt/com.apple/boot-recovery,string=yes`, to boot the
-Recovery HD (10.7 and later) once. QEMU's keyboards drop keys held before the firmware has reset them, so a key held
-from power-on is not seen; it has to be pressed (or repeated) after the firmware's keyboard driver has started.
-The fw_cfg switch has no such limit.
+Recovery HD (10.7 and later) once. Holding the keys from power-on needs `qemu-patches/0055` and a USB keyboard
+(`-device usb-kbd`): stock QEMU's USB keyboard forgets held keys when the firmware resets it. Without the patch,
+press Cmd-R after the firmware's keyboard driver has started. The fw_cfg switch works with any QEMU.
 
 ## SMC key (OSK)
 

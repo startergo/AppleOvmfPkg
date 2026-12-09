@@ -348,6 +348,7 @@ AppleCmdRHeld (
   for (Waited = 0; Waited <= APPLE_RECOVERY_WAIT_MS; Waited += 10) {
     while (!EFI_ERROR (InEx->ReadKeyStrokeEx (InEx, &Key))) {
       Shift = Key.KeyState.KeyShiftState;
+      DEBUG ((DEBUG_INFO, "[AppleBoot] startup key %04x/%04x shift %08x\n", Key.Key.ScanCode, Key.Key.UnicodeChar, Shift));
       if (((Shift & EFI_SHIFT_STATE_VALID) != 0) &&
           ((Shift & (EFI_LEFT_LOGO_PRESSED | EFI_RIGHT_LOGO_PRESSED)) != 0) &&
           ((Key.Key.UnicodeChar == L'r') || (Key.Key.UnicodeChar == L'R')))

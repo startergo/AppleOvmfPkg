@@ -35,6 +35,13 @@
 The firmware opens no 64-bit PCI MMIO window, so every BAR, 64-bit ones included, is placed below 4 GiB, as on a
 Mac Pro 5,1. `-fw_cfg name=opt/ovmf/X-PciMmio64Mb,string=<MB>` opens one (OVMF's own switch).
 
+## Recovery HD
+
+Hold Cmd-R while the firmware starts, or pass `-fw_cfg name=opt/com.apple/boot-recovery,string=yes`, to boot the
+Recovery HD (10.7 and later) once. QEMU's keyboards drop keys held before the firmware has reset them, so a key held
+from power-on is not seen; it has to be pressed (or repeated) after the firmware's keyboard driver has started.
+The fw_cfg switch has no such limit.
+
 ## SMC key (OSK)
 
 `tools/osk.sh`: on an Intel Mac the key is read from the host's SMC (`tools/osk-from-smc.c`, built into `out/` on

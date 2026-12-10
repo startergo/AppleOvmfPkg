@@ -7,7 +7,7 @@ OpenCore behaviour in its own code, and leaves the rest out.
 
 | Piece | OpenCorePkg source | Used for |
 |---|---|---|
-| OpenHfsPlus driver | `Staging/OpenHfsPlus` | HFS+: read the macOS volume and load `boot.efi` |
+| OpenHfsPlus driver | `Staging/OpenHfsPlus`, copied to `AppleOvmfPkg/OpenHfsPlus` | HFS+: read the macOS volume and load `boot.efi`. The copy adds the extents overflow file, so files in more than 8 fragments (such as the 10.7 Recovery kernelcache) can be read; upstream stops after the first 8 extents |
 | OpenPartitionDxe driver | `Platform/OpenPartitionDxe` | partitions: MBR, GPT, El Torito, UDF, and the Apple Partition Map of Mac OS X install discs without GPT (replaces MdeModulePkg's PartitionDxe) |
 | `OcCpuScanProcessor` | `Library/OcCpuLib` | CPU, TSC, FSB, bus ratio for Data Hub and SMBIOS |
 | `GetMacInfo` | `Library/OcMacInfoLib` (AppleModels) | MacPro5,1 model data |
@@ -17,7 +17,7 @@ OpenCore behaviour in its own code, and leaves the rest out.
 | `OcDevicePathPropertyInstallProtocol` | `Library/OcDevicePropertyLib` | DevicePathPropertyDatabase: device properties `boot.efi` passes to the kernel |
 | support libraries | `OcStringLib`, `OcMiscLib`, `OcMemoryLib`, `OcFileLib`, `OcDevicePathLib`, `OcDirectResetLib` | dependencies of the above |
 
-All except the two drivers are linked into `ApplePlatformDxe`.
+All except the two drivers are linked into `ApplePlatformDxe`. OpenPartitionDxe is built from OpenCorePkg unmodified.
 
 ## Re-implemented in AppleOvmfPkg
 

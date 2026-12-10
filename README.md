@@ -78,8 +78,9 @@ M1 firmware BDS, M2 `boot.efi`, M3 kernel, M4 root mounted, M5 DSMOS, M6 launchd
 - [TianoCore edk2](https://github.com/tianocore/edk2) OvmfPkg (Intel, Red Hat, Hewlett Packard Enterprise, Microsoft
   and contributors): the platform DSC/FDF, the BDS library and the flash layout are derived from it. Built against
   Acidanthera's [audk](https://github.com/acidanthera/audk). OVMF's PCI IRQ routine is itself ported from SeaBIOS.
-- [OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) (Acidanthera): OpenHfsPlus, OpenPartitionDxe, the `Oc*` libraries and the
-  AppleModels data are linked unmodified; the serial/MLB generator follows its `macserial`; the fat-binary loader,
+- [OpenCorePkg](https://github.com/acidanthera/OpenCorePkg) (Acidanthera): OpenPartitionDxe, the `Oc*` libraries and the AppleModels
+  data are linked unmodified; `AppleOvmfPkg/OpenHfsPlus` is a copy of its HFS+ driver (BSD; Vladislav Yaroshchuk, Gabriel L.
+  Somlo) with extents-overflow support added; the serial/MLB generator follows its `macserial`; the fat-binary loader,
   console, boot policy and fuzzy kernelcache follow OpenCore's design.
 - [QEMU](https://www.qemu.org): the QEMU tree and its patches 0016 and 0020 come from `../VMqemu3d`; `qemu-patches/0052`
   is ported from the rsvga project's QEMU tree.

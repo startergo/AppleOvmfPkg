@@ -238,7 +238,7 @@ INF  OvmfPkg/QemuKernelLoaderFsDxe/QemuKernelLoaderFsDxe.inf
 INF  MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
 INF  MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
 INF  OpenCorePkg/Platform/OpenPartitionDxe/PartitionDxe.inf
-INF  OpenCorePkg/Staging/OpenHfsPlus/OpenHfsPlus.inf
+INF  AppleOvmfPkg/OpenHfsPlus/OpenHfsPlus.inf
 INF  AppleOvmfPkg/FatBinaryDxe/FatBinaryDxe.inf
 INF  MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf
 INF  MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf

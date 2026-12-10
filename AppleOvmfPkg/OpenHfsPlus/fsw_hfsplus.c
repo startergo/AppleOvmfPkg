@@ -463,12 +463,15 @@ fsw_hfsplus_vol_mount(struct fsw_hfsplus_volume *v)
     bs = fsw_u32_be_swap(v->vh->blockSize);
     fsw_set_blocksize(v, bs, bs);
 
-    // set up extents overflow B-Tree file (fragments 9 and later of any file):
+    // set up extents overflow B-Tree file (fragments 9 and later of any file);
+    // without it, files in more than 8 fragments stay unreadable:
     if (fsw_u64_be_swap(v->vh->extentsFile.logicalSize) != 0) {
         status = fsw_hfsplus_btf_setup(v, kHFSExtentsFileID, &v->vh->extentsFile,
                                        &v->extf);
-        if (status)
-            return status;
+        if (status && v->extf) {
+            fsw_dnode_release((struct fsw_dnode *)v->extf);
+            v->extf = NULL;
+        }
     }
 
     // set up catalog B-Tree file:
@@ -785,7 +788,8 @@ fsw_hfsplus_cat_cmp(HFSPlusBTKey *tk, HFSPlusBTKey *sk)
 }
 
 /**
- * Compare extents overflow keys: fork type, then file ID, then start block.
+ * Compare extents overflow keys: file ID, then fork type, then start block
+ * (the order of the on-disk B-Tree, as in TN1150).
  * 'tk' (on disk) is big-endian, 'sk' (search key) is in CPU order.
  */
 static int
@@ -793,10 +797,10 @@ fsw_hfsplus_ext_cmp(HFSPlusBTKey *tk, HFSPlusBTKey *sk)
 {
     int ret;
 
-    ret = fsw_hfsplus_int_cmp(tk->extKey.forkType, sk->extKey.forkType);
+    ret = fsw_hfsplus_int_cmp(fsw_u32_be_swap(tk->extKey.fileID), sk->extKey.fileID);
     if (ret)
         return ret;
-    ret = fsw_hfsplus_int_cmp(fsw_u32_be_swap(tk->extKey.fileID), sk->extKey.fileID);
+    ret = fsw_hfsplus_int_cmp(tk->extKey.forkType, sk->extKey.forkType);
     if (ret)
         return ret;
     return fsw_hfsplus_int_cmp(fsw_u32_be_swap(tk->extKey.startBlock), sk->extKey.startBlock);

@@ -6,12 +6,19 @@ Clover on any disk, and no `config.plist`.
 
 Runs on QEMU `q35` with CPU `Penryn` and SMC from QEMU's `isa-applesmc`. The scripts detect the host: hardware
 acceleration (HVF on an Intel Mac, KVM on x86_64 Linux) when the host and QEMU support it, else TCG (Apple silicon,
-other hosts). Nothing in the firmware is specific to one macOS version. Tested so far: Mac OS X 10.6, with TCG on
-Apple silicon.
+other hosts). Nothing in the firmware is specific to one macOS version. Tested so far, with TCG on Apple silicon:
+Mac OS X 10.6, OS X 10.9, and the 10.7 to 10.10 Recovery systems.
 
-**Status:** the installed 10.6.8 boots to the Finder desktop; the 10.6.4 and 10.6.0 install DVDs and the 10.6.3 Server
-install disc boot. A Mac Edition
-HD 5870 option ROM (EFI UGA driver) drives the boot screen.
+**Status:**
+
+- 10.6: the installed 10.6.8 boots to the Finder desktop; the 10.6.4 and 10.6.0 install DVDs and the 10.6.3 Server
+  install disc boot.
+- 10.9: 10.9.5, installed from Apple's Internet Recovery, boots to the desktop. With the emulated Radeon HD 5870 of
+  `../VMqemu3d`'s QEMU, Apple's AMDRadeonX3000 driver runs with OpenGL 4.1 core; sleep and wake (ACPI S3) and sound
+  (AppleHDA) work there too. Those come from QEMU devices and patches in `../VMqemu3d`; the firmware needs nothing
+  for them.
+- Recovery: the Recovery HD (Cmd-R, NVRAM or fw_cfg) and Apple's Internet Recovery images of 10.7 to 10.10 boot.
+- A Mac Edition HD 5870 option ROM (EFI UGA driver) drives the boot screen.
 
 ## Build
 

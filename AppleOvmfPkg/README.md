@@ -1,6 +1,6 @@
 # AppleOvmfPkg
 
-The edk2 package: OVMF (`OvmfPkgX64`) plus the Apple pieces that let it boot macOS from the firmware alone (tested with Mac OS X 10.6).
+The edk2 package: OVMF (`OvmfPkgX64`) plus the Apple pieces that let it boot macOS from the firmware alone (tested with Mac OS X 10.6 and OS X 10.9).
 
 ## Layout
 
@@ -64,8 +64,9 @@ Logs: `run/build.log`, `run/ovmf-debug.log` (firmware), `run/serial.log` (consol
 
 - Guest NVRAM changes last only as long as the VARS file (`run-guest.sh` starts from a fresh copy unless `KEEP_VARS=1`);
   identity variables are rewritten every boot.
-- Tested with Mac OS X 10.6, and with the 10.7 and 10.9 Recovery images; other versions are untested. Volumes must be
-  HFS+ (no APFS driver).
-- Sleep/wake and sound are untested.
+- Tested with Mac OS X 10.6 and OS X 10.9, and with the 10.7 to 10.10 Recovery systems; other versions are untested.
+  Volumes must be HFS+ (no APFS driver).
+- Sleep/wake and sound are tested only with QEMU devices outside this repo (`../VMqemu3d`: the Mac Pro 5,1's ICH10
+  USB controllers and their ACPI, Intel HD Audio with a Realtek ALC885 codec).
 - With the Mac Edition HD 5870 ROM, the 10.6.4 installer's ATI5000Controller stops in PowerPlay setup (an emulated-card
   issue, not the firmware).

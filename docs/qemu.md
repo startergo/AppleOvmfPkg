@@ -36,6 +36,11 @@ reset). See
 The firmware opens no 64-bit PCI MMIO window, so every BAR, 64-bit ones included, is placed below 4 GiB, as on a
 Mac Pro 5,1. `-fw_cfg name=opt/ovmf/X-PciMmio64Mb,string=<MB>` opens one (OVMF's own switch).
 
+## Network
+
+`run-guest.sh` uses `e1000-82545em` (8086:100F). 10.6's AppleIntel8254XEthernet matches any Intel device; 10.9's matches
+100F but not QEMU's default `e1000` (8086:100E), which leaves 10.9 without a network.
+
 ## Recovery HD
 
 Hold Cmd-R while the firmware starts, run `sudo nvram recovery-boot-mode=unused` in macOS before restarting, or pass

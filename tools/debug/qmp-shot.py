@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Minimal QMP client for a detached run-guest.sh guest: screendump -> PNG, and optional HMP commands.
 # Usage: tools/qmp-shot.py [out.png] [hmp command]...
-# Reads run/qmp.sock relative to the cwd (the worktree root), like the firmware worktree's qmp-read.py.
+# Reads run/qmp.sock relative to the cwd (the worktree root), like qmp-read.py.
 import json, socket, sys, os
 
 SOCK = "run/qmp.sock"

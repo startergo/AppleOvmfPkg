@@ -56,8 +56,8 @@ The project directory must not contain spaces (edk2 restriction).
 
 ```
 AppleOvmfPkg/         this edk2 package: .dec, AppleOvmfPkgX64.dsc/.fdf (derived from OvmfPkg), modules/libs
-tools/                build-ovmf.sh, run-guest.sh, gate.sh, identity-from-host.sh, osk.sh; debug/ holds host-side debugging helpers (tools/debug/README.md)
-qemu-patches/         QEMU patches on top of ../VMqemu3d's tree (0054 MONITOR/MWAIT, 0052 x87)
+tools/                build-ovmf.sh, run-guest.sh, gate.sh, identity-from-host.sh, osk.sh (+ osk-from-smc.c); ci/ (docs/ci.md); debug/ holds host-side debugging helpers (tools/debug/README.md)
+qemu-patches/         QEMU patches on top of ../VMqemu3d's tree (0054 MONITOR/MWAIT, 0052 x87, 0055 USB keyboard held keys)
 docs/                 design, OpenCore integration, QEMU, identity, this file
 vm/                   [git-ignored] base-sl1068-fresh.qcow2 + fresh-setup.qcow2 (default, never written), base-sl1068.qcow2 (never written), prepared-sl1068.qcow2, osk.txt, identity.txt,
                       fw/<name>/ (frozen builds), ref/ (xnu-1504.15.3 source, KDK 10K549, ...), host.lock

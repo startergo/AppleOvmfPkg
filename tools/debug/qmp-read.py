@@ -1,3 +1,10 @@
+#!/usr/bin/env python3
+"""QMP helper (debug only): read a running guest's memory or vCPU state through monitor commands.
+
+Usage (in the directory holding run/qmp.sock):
+  qmp-read.py str 0xADDR N   print N bytes at virtual address ADDR as text
+  qmp-read.py cpu            registers, the code at RIP and the stack of vCPUs 0 and 1
+"""
 import json,re,socket,sys
 s=socket.socket(socket.AF_UNIX); s.connect("run/qmp.sock"); f=s.makefile("rw")
 def hmp(c):

@@ -4,7 +4,7 @@
 
 Shared, read-only, next to the repo (paths relative to the main checkout):
 
-- `../OpenCorePkg`: OpenCorePkg 1.0.8+ (Oc* libraries, OpenRuntime, OpenHfsPlus, AppleModels, Apple headers).
+- `../OpenCorePkg`: OpenCorePkg 1.0.9+, or master from commit 3b273da4 on (Oc* libraries, OpenRuntime, OpenHfsPlus, AppleModels, Apple headers).
 - `../OpenCorePkg/UDK`: acidanthera audk (the edk2 fork OpenCorePkg builds against; contains OvmfPkg), set up by
   `../OpenCorePkg/build_oc.tool`, BaseTools built.
 - `../qemu-mwait`: the patched QEMU ([qemu.md](qemu.md)).

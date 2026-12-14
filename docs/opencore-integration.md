@@ -7,7 +7,7 @@ OpenCore behaviour in its own code, and leaves the rest out.
 
 | Piece | OpenCorePkg source | Used for |
 |---|---|---|
-| OpenHfsPlus driver | `Staging/OpenHfsPlus`, copied to `AppleOvmfPkg/OpenHfsPlus` | HFS+: read the macOS volume and load `boot.efi`. The copy adds the extents overflow file, so files in more than 8 fragments (such as the 10.7 Recovery kernelcache) can be read; upstream stops after the first 8 extents |
+| OpenHfsPlus driver | `Staging/OpenHfsPlus` | HFS+: read the macOS volume and load `boot.efi`, including files in more than 8 fragments (such as the 10.7 Recovery kernelcache) |
 | OpenPartitionDxe driver | `Platform/OpenPartitionDxe` | partitions: MBR, GPT, El Torito, UDF, and the Apple Partition Map of Mac OS X install discs without GPT (replaces MdeModulePkg's PartitionDxe) |
 | `OcCpuScanProcessor` | `Library/OcCpuLib` | CPU, TSC, FSB, bus ratio for Data Hub and SMBIOS |
 | `GetMacInfo` | `Library/OcMacInfoLib` (AppleModels) | MacPro5,1 model data |
@@ -17,7 +17,7 @@ OpenCore behaviour in its own code, and leaves the rest out.
 | `OcDevicePathPropertyInstallProtocol` | `Library/OcDevicePropertyLib` | DevicePathPropertyDatabase: device properties `boot.efi` passes to the kernel |
 | support libraries | `OcStringLib`, `OcMiscLib`, `OcMemoryLib`, `OcFileLib`, `OcDevicePathLib`, `OcDirectResetLib` | dependencies of the above |
 
-All except the two drivers are linked into `ApplePlatformDxe`. OpenPartitionDxe is built from OpenCorePkg unmodified.
+All except the two drivers are linked into `ApplePlatformDxe`. Both drivers are built from OpenCorePkg unmodified.
 
 ## Re-implemented in AppleOvmfPkg
 
@@ -47,6 +47,6 @@ All except the two drivers are linked into `ApplePlatformDxe`. OpenPartitionDxe 
 
 - Booter quirks (`OcAfterBootCompatLib`) and `OpenRuntime`: the firmware's own memory layout is enough.
 - Kernel patching, kext injection, kernel quirks (`OcAppleKernelLib`): the firmware does not patch the kernel or kexts.
-- ACPI patching: QEMU's ACPI tables are used unchanged.
+- ACPI patching: the firmware does not patch ACPI; it installs the tables QEMU provides.
 - OpenCore picker, `config.plist`, `ocvalidate`.
 - APFS (`OcApfsLib`): not included; the firmware reads HFS+ only.

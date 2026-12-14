@@ -13,7 +13,7 @@ The edk2 package: OVMF (`OvmfPkgX64`) plus the Apple pieces that let it boot mac
 | `ApplePlatformDxe` | Apple SMBIOS, Data Hub, NVRAM defaults, identity, DevicePathPropertyDatabase, AppleGraphicsPolicy. |
 | `FatBinaryDxe` | Loads the x86_64 slice of Apple's fat `boot.efi`. |
 | `FuzzyKernelcacheDxe` | Off by default: serves the newest `kernelcache_x86_64*` when `boot.efi` asks for a missing `\kernelcache`. |
-| `OpenHfsPlus` | HFS+ driver copied from OpenCorePkg (`Staging/OpenHfsPlus`), with one change: files in more than 8 fragments are read through the extents overflow file. |
+| `OpenHfsPlus` | HFS+ driver from OpenCorePkg (`Staging/OpenHfsPlus`), unmodified. |
 | `OpenPartitionDxe` | Partition driver from OpenCorePkg (`Platform/OpenPartitionDxe`), unmodified, in place of MdeModulePkg's: adds the Apple Partition Map. |
 
 OpenCorePkg libraries linked into `ApplePlatformDxe`, unmodified: `OcStringLib`, `OcDirectResetLib`, `OcVariableLib`,

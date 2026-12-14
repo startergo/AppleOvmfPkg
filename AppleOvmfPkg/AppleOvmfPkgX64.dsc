@@ -1080,7 +1080,7 @@
 !endif
 
   OvmfPkg/PlatformDxe/Platform.inf
-  AppleOvmfPkg/OpenHfsPlus/OpenHfsPlus.inf
+  OpenCorePkg/Staging/OpenHfsPlus/OpenHfsPlus.inf
   AppleOvmfPkg/FatBinaryDxe/FatBinaryDxe.inf
   OvmfPkg/AmdSevDxe/AmdSevDxe.inf {
     <LibraryClasses>

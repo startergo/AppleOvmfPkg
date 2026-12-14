@@ -8,7 +8,7 @@
 #   tools/ci/setup-toolchain.sh [DEST]          default DEST: ../OpenCorePkg next to this checkout
 # Idempotent: a DEST/UDK/UDK.ready stamp with the same revisions is reused.
 set -euo pipefail
-OC_REV=c17a3469e76f120868e4fd2b9af371b6d5f8b696     # local tree since 2026-12-02 (build_oc.tool, "Docs: Build documentation")
+OC_REV=85cfe718d59852d6320cbaacfa3e828c09c1dfe4     # master 2026-12-13, includes 3b273da4 (OpenHfsPlus: files in more than 8 fragments)
 AUDK_REV=dfd5516702b4911f1fc1919a429d637b456df913   # audk master the local UDK was cloned at
 MTOC_VERSION=1.0.3
 SRC="$(cd "$(dirname "$0")/../.." && pwd -P)"

@@ -1,38 +1,95 @@
-# Firmware build. The same steps run locally in a Tart macOS VM with tools/ci/tart-ci.sh (docs/ci.md).
-# Manual only (Actions > build > Run workflow): the repository is private and macOS runner minutes count 10x.
+# Firmware build on GitHub's macOS runners (docs/ci.md): every push to master, every pull request, and on demand.
+# A run started by hand (Actions > build > Run workflow) can also publish the build as a GitHub release.
 name: build
 on:
+  push:
+    branches: [master]
+  pull_request:
   workflow_dispatch:
     inputs:
       ref:
-        description: branch, tag or commit to build (default: the branch the run starts from)
+        description: "Branch, tag or commit to build (empty = the branch the run starts from)"
         required: false
         default: ""
+      release:
+        description: "Publish the build as a GitHub release"
+        type: boolean
+        default: false
+      tag:
+        description: "Release tag (empty = v<date>-<short commit>)"
+        required: false
+        default: ""
+      prerelease:
+        description: "Mark the release as a pre-release"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   firmware:
     runs-on: macos-15
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      - id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Host
         run: sw_vers; xcodebuild -version; uname -m
       - name: Toolchain cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/OpenCorePkg
-          key: toolchain-${{ hashFiles('tools/ci/setup-toolchain.sh') }}-${{ runner.arch }}
+          key: toolchain-${{ hashFiles('tools/ci/setup-toolchain.sh') }}-${{ runner.os }}-${{ runner.arch }}
       - name: Toolchain (OpenCorePkg + audk, pinned)
         run: tools/ci/setup-toolchain.sh "$RUNNER_TEMP/OpenCorePkg"
       - name: Build DEBUG
         run: APPLE_OVMF_UDK="$RUNNER_TEMP/OpenCorePkg/UDK" tools/build-ovmf.sh DEBUG
       - name: Build RELEASE
         run: APPLE_OVMF_UDK="$RUNNER_TEMP/OpenCorePkg/UDK" tools/build-ovmf.sh RELEASE
-      - name: Checksums
-        run: cd out && shasum -a 256 *.fd | tee SHA256SUMS
+      - name: Manifest and checksums
+        run: |
+          cd out
+          { echo "commit $(git rev-parse HEAD)"; echo "date $(date -u +%FT%TZ)"
+            sw_vers | tr '\t' ' '; xcodebuild -version | tr '\n' ' '; echo
+            grep -E '^(OC_REV|AUDK_REV|MTOC_VERSION)=' ../tools/ci/setup-toolchain.sh | cut -d' ' -f1; } > MANIFEST.txt
+          shasum -a 256 *.fd | tee SHA256SUMS
+          cat MANIFEST.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AppleOvmfPkg-${{ github.sha }}
+          name: AppleOvmfPkg-${{ steps.commit.outputs.commit }}
           path: |
             out/*.fd
             out/SHA256SUMS
+            out/MANIFEST.txt
+
+  release:
+    needs: firmware
+    if: github.event_name == 'workflow_dispatch' && inputs.release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AppleOvmfPkg-${{ needs.firmware.outputs.commit }}
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.firmware.outputs.commit }}
+          TAG: ${{ inputs.tag }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          [ -n "$TAG" ] || TAG="v$(date -u +%Y%m%d)-${COMMIT:0:7}"
+          cd dist
+          zip -q "AppleOvmfPkg-$TAG.zip" *.fd SHA256SUMS MANIFEST.txt
+          { echo "Firmware built from ${COMMIT}."; echo; echo '```'; cat MANIFEST.txt; echo; cat SHA256SUMS; echo '```'; } > notes.md
+          flags=(); [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "AppleOvmfPkg $TAG" \
+            --notes-file notes.md "${flags[@]}" "AppleOvmfPkg-$TAG.zip" *.fd SHA256SUMS MANIFEST.txt

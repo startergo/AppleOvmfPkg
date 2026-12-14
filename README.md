@@ -75,9 +75,9 @@ M1 firmware BDS, M2 `boot.efi`, M3 kernel, M4 root mounted, M5 DSMOS, M6 launchd
 - [docs/design.md](docs/design.md): how the firmware boots macOS, NVRAM and default boot-args, design rules
 - [docs/opencore-integration.md](docs/opencore-integration.md): which OpenCorePkg pieces are used or re-implemented
 - [docs/qemu.md](docs/qemu.md): QEMU binary, CPU, PCI, SMC key, guest disks, manual command line
-- [docs/qemu-mwait.md](docs/qemu-mwait.md): the QEMU patches (MONITOR/MWAIT, x87) and how to build that QEMU
+- [docs/qemu-mwait.md](docs/qemu-mwait.md): the QEMU patches (MONITOR/MWAIT, x87, USB keyboard held keys) and how to build that QEMU
 - [docs/identity.md](docs/identity.md): Mac identity and `tools/identity-from-host.sh`
-- [docs/ci.md](docs/ci.md): local CI in a Tart macOS VM, the pinned toolchain, the manual GitHub workflow
+- [docs/ci.md](docs/ci.md): the GitHub Actions build (push, pull request, manual with optional release) and its pinned toolchain
 - [docs/build-and-run.md](docs/build-and-run.md): build details, logs, gate, repo layout
 
 ## Credits
